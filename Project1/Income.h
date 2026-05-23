@@ -13,6 +13,8 @@ public:
 	Income(string d, string desc, double amt, string src); // Constructor to initialize income details
 
 	void display() const override; // Override the display function to show income details
+	double setSignedAmount() const override; // Override to return the positive amount for income
+	string getSpecificField() const override { return source; } // Override to return the source of the income for display
 };
 
-#endif // !INCOME_H
+#endif

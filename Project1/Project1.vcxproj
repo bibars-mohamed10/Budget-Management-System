@@ -127,12 +127,14 @@
     </Link>
   </ItemDefinitionGroup>
   <ItemGroup>
+    <ClCompile Include="BudgetManager.cpp" />
     <ClCompile Include="Expense.cpp" />
     <ClCompile Include="Income.cpp" />
     <ClCompile Include="main.cpp" />
     <ClCompile Include="Transaction.cpp" />
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="BudgetManager.h" />
     <ClInclude Include="Expense.h" />
     <ClInclude Include="Income.h" />
     <ClInclude Include="Transaction.h" />
