@@ -3,5 +3,5 @@
     <Platform Name="x64" />
     <Platform Name="x86" />
   </Configurations>
-  <Project Path="D:/Budget Management System/Budget Management System/Project1/Project1.vcxproj" Id="3e03cb91-7cfb-4799-8946-8568ef24c7ae" />
+  <Project Path="Project1/Project1.vcxproj" Id="3e03cb91-7cfb-4799-8946-8568ef24c7ae" />
 </Solution>

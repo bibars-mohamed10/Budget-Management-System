@@ -1,10 +1,17 @@
 #include "Expense.h"
 
-Expense::Expense(string d, string desc, double amt, string cat) : Transaction(d, desc, amt), category(cat) {}
+#include <iostream>
+#include <utility>
+
+Expense::Expense(std::string date, std::string description, double amount, std::string category)
+    : Transaction(std::move(date), std::move(description), amount),
+      category(std::move(category)) {}
+
 double Expense::setSignedAmount() const {
-	return -amount; // Return the negative amount for expenses
+    return -amount;
 }
 
 void Expense::display() const {
-	cout << "[EXPENSE] " << date << " | " << description << " | Category: " << category << " | Amount: -" << amount << " HUF" << endl;
+    std::cout << "[EXPENSE] " << date << " | " << description << " | Category: "
+              << category << " | Amount: -" << amount << " HUF\n";
 }

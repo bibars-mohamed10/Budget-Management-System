@@ -4,19 +4,16 @@
 
 #include "Transaction.h"
 
-
-class Expense : public Transaction // Inherit from Transaction class
-{
+class Expense : public Transaction {
 private:
-	string category; // Category of the expense
+    std::string category;
 
 public:
-	Expense(string d, string desc, double amt, string cat);
-	void display() const override;
-	double setSignedAmount() const override; // Override to return the negative amount for expenses
-	string getSpecificField() const override { return category; }
-
+    Expense(std::string date, std::string description, double amount, std::string category);
+    void display() const override;
+    double setSignedAmount() const override;
+    const std::string& getSpecificField() const override { return category; }
 };
 
 
-#endif // !1
+#endif

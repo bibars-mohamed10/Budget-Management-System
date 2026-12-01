@@ -1,27 +1,27 @@
-#pragma once
 #ifndef BUDGETMANAGER_H
 #define BUDGETMANAGER_H
+
 #include "Transaction.h"
+
+#include <memory>
 #include <string>
+#include <vector>
 
-class BudgetManager
-{
+class BudgetManager {
 private:
-	Transaction** ledger; // Pointer to an array of pointers to Transaction objects
-	int count; // Count of transactions and capacity of the ledger
-	int capacity; // Capacity of the ledger
+    std::vector<std::unique_ptr<Transaction>> ledger;
 
-	void resize(); // Private method to resize the ledger when capacity is reached
 public:
-	BudgetManager(); // Private constructor to prevent instantiation
-	~BudgetManager(); // Destructor to clean up resources
+    BudgetManager() = default;
+    BudgetManager(const BudgetManager&) = delete;
+    BudgetManager& operator=(const BudgetManager&) = delete;
 
-	void addIncome(string date, string description, double amount, string source); // Method to add an income transaction
-	void addExpense(string date, string description, double amount, string category); // Method to add an expense transaction
-	void showAll() const; // Method to display all transactions
+    void addIncome(std::string date, std::string description, double amount, std::string source);
+    void addExpense(std::string date, std::string description, double amount, std::string category);
+    void showAll() const;
 
-	void saveToFile(const string& filename) const; // Method to save transactions to a file
-	void loadFromFile(const string& filename); // Method to load transactions from a file
+    void saveToFile(const std::string& filename) const;
+    void loadFromFile(const std::string& filename);
 };
 
 #endif

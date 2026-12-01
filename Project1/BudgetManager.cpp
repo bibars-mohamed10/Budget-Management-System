@@ -1,171 +1,261 @@
 #include "BudgetManager.h"
-#include "Income.h"
+
 #include "Expense.h"
-#include <iostream>
+#include "Income.h"
+
+#include <cmath>
+#include <filesystem>
 #include <fstream>
+#include <iomanip>
+#include <iostream>
+#include <iterator>
+#include <limits>
 #include <sstream>
-#include <string>
 #include <stdexcept>
+#include <utility>
 
-BudgetManager::BudgetManager() : count(0), capacity(10) {
-	ledger = new Transaction* [capacity]; // Allocate memory for the ledger
-	if (ledger == nullptr) {
-		throw runtime_error("Error: Failed to allocate memory for ledger.");
-	}
+namespace {
+
+bool isValidDate(const std::string& date) {
+    if (date.size() != 10 || date[4] != '-' || date[7] != '-') {
+        return false;
+    }
+
+    for (std::size_t index = 0; index < date.size(); ++index) {
+        if (index != 4 && index != 7 && (date[index] < '0' || date[index] > '9')) {
+            return false;
+        }
+    }
+
+    const int year = std::stoi(date.substr(0, 4));
+    const int month = std::stoi(date.substr(5, 2));
+    const int day = std::stoi(date.substr(8, 2));
+    if (year < 1900 || month < 1 || month > 12 || day < 1) {
+        return false;
+    }
+
+    const bool isLeapYear = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
+    const int daysInMonth[] = {31, isLeapYear ? 29 : 28, 31, 30, 31, 30,
+                               31, 31, 30, 31, 30, 31};
+    return day <= daysInMonth[month - 1];
 }
 
-void BudgetManager::resize() {
-	if (ledger == nullptr) {
-		throw runtime_error("Error: Ledger is not initialized.");
-	}
-	capacity *= 2; // Double the capacity
-	Transaction** newLedger = new Transaction* [capacity]; // Allocate new memory for the resized ledger
-	if (newLedger == nullptr) {
-		throw runtime_error("Error: Failed to allocate memory for resized ledger.");
-	}
-	for(int i = 0; i < count; i++)
-		newLedger[i] = ledger[i]; // Copy existing transactions to the new ledger
-	delete[] ledger; // Free the old ledger memory
-	ledger = newLedger; // Point to the new ledger
-	cout << "Ledger resized to capacity: " << capacity << endl; // Debug message for resizing
+bool isValidAmount(double amount) {
+    return std::isfinite(amount) && amount >= 0.0;
 }
 
-bool isValidDate(const string& date) {
-	if (date.length() != 10 || date[4] != '-' || date[7] != '-')
-		return false; // Check for correct format YYYY-MM-DD
-	string yearStr = date.substr(0, 4); // Extract the year part of the date
-	string monthStr = date.substr(5, 2); // Extract the month part of the date
-	string dayStr = date.substr(8, 2); // Extract the day part of the date
-	try {
-		int year = stoi(yearStr);
-		int month = stoi(monthStr);
-		int day = stoi(dayStr);
-		if (year < 1900 || year > 2026)
-			return false; // Validate year range
-		if (month < 1 || month > 12)
-			return false; // Validate month range
-		if (day < 1 || day > 31)
-			return false; // Validate day range (basic check)
-	}
-	catch (const exception&) {
-		return false; // Handle conversion errors
-	}
-	return true; // Date is valid
+void validateTransaction(const std::string& date, double amount) {
+    if (!isValidDate(date)) {
+        throw std::invalid_argument("Enter a real date in YYYY-MM-DD format (year 1900 or later).");
+    }
+    if (!isValidAmount(amount)) {
+        throw std::invalid_argument("Amount must be a finite, non-negative number.");
+    }
 }
 
-void BudgetManager::addIncome(string date, string description, double amount, string source) {
-	if (!isValidDate(date)) {
-		throw invalid_argument("Invalid date format. Please use YYYY-MM-DD."); // Inform the user about invalid date format
-	}
-
-	if (amount < 0) {
-		throw invalid_argument("Amount cannot be negative for income."); // Inform the user about negative amount for income
-	}
-
-	if (count >= capacity) // Check if resizing is needed before adding a new transaction
-		resize();
-
-	ledger[count++] = new Income(date, description, amount, source); // Add the new income transaction
+std::string trim(std::string value) {
+    const std::string whitespace = " \t\r\n";
+    const std::size_t first = value.find_first_not_of(whitespace);
+    if (first == std::string::npos) {
+        return {};
+    }
+    const std::size_t last = value.find_last_not_of(whitespace);
+    return value.substr(first, last - first + 1);
 }
 
+double parseAmount(const std::string& value) {
+    std::istringstream input(value);
+    double amount = 0.0;
+    if (!(input >> amount)) {
+        throw std::invalid_argument("Amount is not a valid number.");
+    }
+    input >> std::ws;
+    if (!input.eof() || !isValidAmount(amount)) {
+        throw std::invalid_argument("Amount must be a finite, non-negative number.");
+    }
+    return amount;
+}
 
-void BudgetManager::addExpense(string date, string description, double amount, string category) {
-	if (!isValidDate(date)) {
-		throw invalid_argument("Invalid date format. Please use YYYY-MM-DD."); // Inform the user about invalid date format
-	}
+bool parseQuotedRecord(const std::string& line, char& type, std::string& date,
+                       std::string& description, double& amount, std::string& specific) {
+    std::istringstream input(line);
+    char separator = '\0';
+    if (!input.get(type) || !input.get(separator) || separator != ',') {
+        return false;
+    }
 
-	if (amount < 0) {
-		throw invalid_argument("Amount cannot be negative for expense."); // Inform the user about negative amount for expense
-	}
+    const auto readQuotedField = [&input](std::string& value) {
+        input >> std::ws;
+        return input.peek() == '"' && static_cast<bool>(input >> std::quoted(value));
+    };
 
-	if (count >= capacity) // Check if resizing is needed before adding a new transaction
-		resize();
+    if (!readQuotedField(date)) {
+        return false;
+    }
+    input >> std::ws;
+    if (!input.get(separator) || separator != ',' || !readQuotedField(description)) {
+        return false;
+    }
+    input >> std::ws;
+    if (!input.get(separator) || separator != ',') {
+        return false;
+    }
+    input >> std::ws;
+    if (!(input >> amount)) {
+        return false;
+    }
+    input >> std::ws;
+    if (!input.get(separator) || separator != ',' || !readQuotedField(specific)) {
+        return false;
+    }
 
-	ledger[count++] = new Expense(date, description, amount, category); // Add the new expense transaction
+    input >> std::ws;
+    return input.eof();
+}
+
+} // namespace
+
+void BudgetManager::addIncome(std::string date, std::string description, double amount,
+                              std::string source) {
+    validateTransaction(date, amount);
+    ledger.push_back(std::make_unique<Income>(
+        std::move(date), std::move(description), amount, std::move(source)));
+}
+
+void BudgetManager::addExpense(std::string date, std::string description, double amount,
+                               std::string category) {
+    validateTransaction(date, amount);
+    ledger.push_back(std::make_unique<Expense>(
+        std::move(date), std::move(description), amount, std::move(category)));
 }
 
 void BudgetManager::showAll() const {
-	if (count == 0) {
-		cout << "No transactions to display." << endl; // Inform the user if there are no transactions
-		return;
-	}
-	
-	cout << "\n--- Financial Report ---" << endl; // Header for the financial report
-	double totalBalance = 0.0; // Variable to keep track of the total balance
-	for (int i = 0; i < count; i++) {
-		ledger[i]->display(); // Display each transaction
-		totalBalance += ledger[i]->setSignedAmount(); // Update the total balance based on the transaction amount
-	}
-	cout << "------------------------" << endl; // Footer for the financial report
-	cout << "Total Balance: " << totalBalance << endl; // Display the total balance
+    if (ledger.empty()) {
+        std::cout << "No transactions to display.\n";
+        return;
+    }
+
+    std::cout << "\n--- Financial Report ---\n";
+    double totalBalance = 0.0;
+    for (const auto& transaction : ledger) {
+        transaction->display();
+        totalBalance += transaction->setSignedAmount();
+    }
+    std::cout << "------------------------\n"
+              << "Total Balance: " << totalBalance << " HUF\n";
 }
 
+void BudgetManager::saveToFile(const std::string& filename) const {
+    std::ofstream outFile(filename);
+    if (!outFile) {
+        throw std::runtime_error("Could not open the budget file for writing: " + filename);
+    }
 
-void BudgetManager::saveToFile(const string& filename) const {
-	ofstream outFile(filename); // Open the file for writing
-	if (!outFile)
-		throw runtime_error("Error: Could not open file for writing."); // Handle file opening errors
+    outFile << std::setprecision(std::numeric_limits<double>::max_digits10);
+    for (const auto& transaction : ledger) {
+        const char type = dynamic_cast<const Income*>(transaction.get()) ? 'I' : 'E';
+        outFile << type << ',' << std::quoted(transaction->getDate()) << ','
+                << std::quoted(transaction->getDescription()) << ','
+                << transaction->getAmount() << ','
+                << std::quoted(transaction->getSpecificField()) << '\n';
+        if (!outFile) {
+            throw std::runtime_error("Failed while writing the budget file: " + filename);
+        }
+    }
+    outFile.close();
+    if (!outFile) {
+        throw std::runtime_error("Failed to finish writing the budget file: " + filename);
+    }
 
-	for(int i = 0; i < count; i++){
-		if (dynamic_cast<Income*>(ledger[i])) {
-			outFile << "I, " << ledger[i]->getDate() << ","
-				    << ledger[i]->getDescription() << ","
-					<< ledger[i]->getAmount() << ","
-					<< ledger[i]->getSpecificField() << endl; // Save income transactions with an "I" prefix
-		}
-
-		else {
-			outFile << "E, " << ledger[i]->getDate() << ","
-				<< ledger[i]->getDescription() << ","
-				<< ledger[i]->getAmount() << ","
-				<< ledger[i]->getSpecificField() << endl; // Save expense transactions with an "E" prefix
-
-		}
-	}
-	outFile.close(); // Close the file after writing
-	cout << "System: Data saved successfully to " << filename << endl; // Debug message for successful save
+    std::cout << "Data saved to " << filename << ".\n";
 }
 
-void BudgetManager::loadFromFile(const string& filename) {
-	ifstream inFile(filename);
+void BudgetManager::loadFromFile(const std::string& filename) {
+    std::ifstream inFile(filename);
+    if (!inFile) {
+        std::error_code error;
+        const bool fileExists = std::filesystem::exists(filename, error);
+        if (error) {
+            throw std::runtime_error("Could not check for a budget file: " + error.message());
+        }
+        if (fileExists) {
+            throw std::runtime_error("Could not open the budget file for reading: " + filename);
+        }
+        std::cout << "No saved data found. Starting with an empty ledger.\n";
+        return;
+    }
 
-	if (!inFile){
-		cout << "System: No existing data file found. Starting with an empty ledger." << endl; // Inform the user if no file is found
-		return;
-	}
+    std::vector<std::unique_ptr<Transaction>> loadedTransactions;
+    std::string line;
+    std::size_t lineNumber = 0;
+    while (std::getline(inFile, line)) {
+        ++lineNumber;
+        if (line.empty()) {
+            continue;
+        }
 
-	string line;
-		while (getline(inFile, line)) {
-			if (line.empty())
-				continue; // Skip empty lines
+        char type = '\0';
+        std::string date;
+        std::string description;
+        std::string specific;
+        double amount = 0.0;
 
-			stringstream ss(line);
-			string type, date, desc, amtStr, specific;
-			getline(ss, type, ',');
-			getline(ss, date, ',');
-			getline(ss, desc, ',');
-			getline(ss, amtStr, ',');
-			getline(ss, specific, ',');
+        const bool isLegacyRecord =
+            line.size() >= 2 && line[1] == ',' && (line.size() < 3 || line[2] != '"');
+        if (isLegacyRecord) {
+            std::istringstream input(line);
+            std::string typeText;
+            std::string amountText;
+            if (!std::getline(input, typeText, ',') ||
+                !std::getline(input, date, ',') ||
+                !std::getline(input, description, ',') ||
+                !std::getline(input, amountText, ',') ||
+                !std::getline(input, specific)) {
+                throw std::runtime_error("Malformed budget data on line " +
+                                         std::to_string(lineNumber) + ".");
+            }
+            typeText = trim(std::move(typeText));
+            if (typeText.size() != 1) {
+                throw std::runtime_error("Invalid transaction type on line " +
+                                         std::to_string(lineNumber) + ".");
+            }
+            type = typeText[0];
+            date = trim(std::move(date));
+            description = trim(std::move(description));
+            specific = trim(std::move(specific));
+            amount = parseAmount(trim(std::move(amountText)));
+        } else if (!parseQuotedRecord(line, type, date, description, amount, specific)) {
+            throw std::runtime_error("Malformed budget data on line " +
+                                     std::to_string(lineNumber) + ".");
+        }
 
-			double amount = stod(amtStr); // Convert the amount string to a double
+        if (type != 'I' && type != 'E') {
+            throw std::runtime_error("Unknown transaction type on line " +
+                                     std::to_string(lineNumber) + ".");
+        }
+        if (!isValidDate(date)) {
+            throw std::runtime_error("Invalid date on line " + std::to_string(lineNumber) + ".");
+        }
+        if (!isValidAmount(amount)) {
+            throw std::runtime_error("Invalid amount on line " + std::to_string(lineNumber) + ".");
+        }
 
-			if (type == "I")
-				addIncome(date, desc, amount, specific); // Add income transaction if the type is "I"
-			else if(type == "E")
-				addExpense(date, desc, amount, specific); // Add expense transaction if the type is "E"
-			else
-			cout << "System: Unrecognized transaction type in file: " << type << endl; // Handle unrecognized transaction types
-	}
+        if (type == 'I') {
+            loadedTransactions.push_back(
+                std::make_unique<Income>(date, description, amount, specific));
+        } else {
+            loadedTransactions.push_back(
+                std::make_unique<Expense>(date, description, amount, specific));
+        }
+    }
 
-	inFile.close(); // Close the file after reading
-	cout << "System: Data loaded successfully. Total items: " << count << endl; // Debug message for successful load
-}
+    if (inFile.bad()) {
+        throw std::runtime_error("Failed while reading the budget file: " + filename);
+    }
 
-BudgetManager::~BudgetManager() {
-	for (int i = 0; i < count; i++)
-		delete ledger[i]; // Clean up each transaction in the ledger
-
-	delete[] ledger; // Free the ledger memory
-
-	cout << "BudgetManager destroyed, all transactions cleaned up." << endl; // Debug message for destructor
+    ledger.insert(ledger.end(),
+                  std::make_move_iterator(loadedTransactions.begin()),
+                  std::make_move_iterator(loadedTransactions.end()));
+    std::cout << "Loaded " << loadedTransactions.size() << " transaction(s) from "
+              << filename << ".\n";
 }

@@ -1,7 +1,9 @@
 #include "Transaction.h"
 
-Transaction::Transaction(string d, string desc, double amt) : date(d), description(desc), amount(amt) {}
+#include <utility>
 
-Transaction::~Transaction() {
-	cout << "Cleaning up transaction: " << description << endl; 
-}
+Transaction::Transaction(std::string transactionDate, std::string transactionDescription,
+                         double transactionAmount)
+    : date(std::move(transactionDate)),
+      description(std::move(transactionDescription)),
+      amount(transactionAmount) {}

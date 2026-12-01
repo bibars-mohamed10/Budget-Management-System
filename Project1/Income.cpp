@@ -1,10 +1,17 @@
 #include "Income.h"
 
-Income::Income(string d, string desc, double amt, string src) : Transaction(d, desc, amt), source(src) {} 
+#include <iostream>
+#include <utility>
+
+Income::Income(std::string date, std::string description, double amount, std::string source)
+    : Transaction(std::move(date), std::move(description), amount),
+      source(std::move(source)) {}
+
 double Income::setSignedAmount() const {
-	return amount; // Return the positive amount for income
+    return amount;
 }
 
 void Income::display() const {
-	cout << "[INCOME] " << date << " | " << description << " | Source: " << source << " | Amount: +" << amount << " HUF" << endl;
+    std::cout << "[INCOME] " << date << " | " << description << " | Source: "
+              << source << " | Amount: +" << amount << " HUF\n";
 }

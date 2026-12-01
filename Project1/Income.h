@@ -1,20 +1,18 @@
 #pragma once
 #ifndef INCOME_H
 #define INCOME_H
-	
+
 #include "Transaction.h"
 
-class Income : public Transaction // Inherit from Transaction class
-{
+class Income : public Transaction {
 private:
-	string source; // Source of the income
+    std::string source;
 
 public:
-	Income(string d, string desc, double amt, string src); // Constructor to initialize income details
-
-	void display() const override; // Override the display function to show income details
-	double setSignedAmount() const override; // Override to return the positive amount for income
-	string getSpecificField() const override { return source; } // Override to return the source of the income for display
+    Income(std::string date, std::string description, double amount, std::string source);
+    void display() const override;
+    double setSignedAmount() const override;
+    const std::string& getSpecificField() const override { return source; }
 };
 
 #endif
